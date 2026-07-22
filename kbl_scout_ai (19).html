@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KBL Scout AI</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #0f172a; color: #f8fafc; }
+        .glass { background: rgba(30, 41, 59, 0.7); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.1); }
+        input[type=range] { accent-color: #f97316; }
+        /* 스크롤바 커스텀 */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: rgba(0,0,0,0.2); }
+        ::-webkit-scrollbar-thumb { background: rgba(249, 115, 22, 0.5); border-radius: 4px; }
+    </style>
+</head>
+<body class="min-h-screen p-2 md:p-6 pb-24 relative">
+    
+    <div class="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <!-- 왼쪽 패널: 리스트 & 빠른 검색 -->
+        <div class="lg:col-span-4 flex flex-col gap-4">
+            
+            <!-- 빠른 검색 바 -->
+            <div class="glass rounded-xl p-4 shadow-lg shadow-orange-900/20">
+                <h2 class="text-lg font-bold text-orange-500 mb-3 flex items-center gap-2">
+                    <i data-lucide="search" class="w-5 h-5"></i> 스마트 스카우팅
+                </h2>
+                <div class="relative">
+                    <input type="text" id="playerSearch" class="w-full bg-slate-800/80 text-white px-4 py-2.5 rounded-lg border border-slate-600 focus:outline-none focus:border-orange-500 pr-10" placeholder="예: '허훈' 치고 엔터">
+                    <button onclick="handleSmartSearch()" class="absolute right-2 top-2 text-slate-400 hover:text-orange-400 transition-colors">
+                        <i data-lucide="arrow-right-circle" class="w-6 h-6"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 스카우팅 순위 보드 (Rank Board) -->
+            <div class="glass rounded-xl flex-1 p-4 shadow-lg flex flex-col min-h-[400px]">
+                <div class="flex justify-between items-center mb-4 border-b border-slate-700 pb-2">
+                    <h2 class="text-lg font-bold text-white flex items-center gap-2">
+                        <i data-lucide="trophy" class="text-amber-500 w-5 h-5"></i> 스카우팅 순위 보드
+                    </h2>
+                    <span id="listCount" class="bg-orange-500/20 text-orange-400 px-2 py-0.5 rounded text-xs font-bold">0명</span>
+                </div>
+                <!-- 선수 리스트 (랭킹) -->
+                <div id="rookieList" class="flex-1 overflow-y-auto pr-2 space-y-2">
+                    <div class="text-center text-slate-500 text-sm mt-10">저장된 선수가 없습니다.<br>오버롤 순으로 순위가 매겨집니다.</div>
+                </div>
+                
+                <!-- 비교 분석 도구 -->
+                <div class="mt-4 pt-4 border-t border-slate-700">
+                    <h3 class="text-sm font-bold text-slate-300 mb-2 flex items-center gap-1">
+                        <i data-lucide="swords" class="w-4 h-4 text-amber-500"></i> AI 매치업 비교 분석
+                    </h3>
+                    <div class="flex gap-2 mb-2">
+                        <select id="comparePlayerA" class="flex-1 bg-slate-800 text-xs text-white px-2 py-1.5 rounded border border-slate-600 focus:outline-none focus:border-amber-500">
+                            <option value="">선수 A 선택</option>
+                        </select>
+                        <span class="text-slate-500 self-center font-black text-xs">VS</span>
+                        <select id="comparePlayerB" class="flex-1 bg-slate-800 text-xs text-white px-2 py-1.5 rounded border border-slate-600 focus:outline-none focus:border-amber-500">
+                            <option value="">선수 B 선택</option>
+                        </select>
+                    </div>
+                    <button onclick="generateCompareAIReport()" class="w-full bg-gradient-to-r from-slate-700 to-slate-800 hover:from-amber-600 hover:to-orange-600 text-white py-2 rounded-lg font-bold text-sm transition-all shadow-md flex justify-center items-center gap-2 border border-slate-600">
+                        <i data-lucide="scale" class="w-4 h-4"></i> 장단점 비교 리포트 생성
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 오른쪽 패널: 선수 입력 및 세부 스탯 -->
+        <div class="lg:col-span-8 flex flex-col gap-4">
+            
+            <div class="glass rounded-xl p-5 shadow-lg relative overflow-hidden">
+                <div class="absolute -top-10 -right-10 w-32 h-32 bg-orange-500/10 rounded-full blur-2xl"></div>
+                
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    
+                    <!-- 기본 정보 폼 -->
+                    <div>
+                        <div class="flex justify-between items-end mb-4 border-b border-slate-700 pb-2">
+                            <h2 class="text-xl font-black text-white">PROFILE</h2>
+                            <button id="autoFillBtn" onclick="fetchTeamAndYearAI()" class="text-xs bg-slate-700 hover:bg-orange-500 text-white px-2 py-1 rounded transition-colors flex items-center gap-1 border border-slate-600">
+                                <i data-lucide="bot" class="w-3 h-3"></i> AI 정보 채우기
+                            </button>
+                        </div>
+                        
+                        <div class="space-y-3">
+                            <div class="flex items-center">
+                                <label class="text-sm text-slate-400 font-semibold w-14">이름</label>
+                                <input type="text" id="playerName" class="flex-1 bg-slate-800/80 text-white px-3 py-1.5 rounded-lg border border-slate-600 focus:outline-none focus:border-orange-500 text-sm placeholder-slate-500" placeholder="선수명">
+                                <button id="nationalToggleBtn" onclick="toggleNational()" class="ml-2 px-2 py-1.5 bg-slate-700 text-slate-400 border border-slate-600 rounded-md text-xs transition-colors whitespace-nowrap">🇰🇷 일반</button>
+                            </div>
+                            <div class="flex items-center">
+                                <label class="text-sm text-slate-400 font-semibold w-14">팀명</label>
+                                <input type="text" id="playerTeam" class="flex-1 bg-slate-800/80 text-white px-3 py-1.5 rounded-lg border border-slate-600 focus:outline-none focus:border-orange-500 text-sm placeholder-slate-500" placeholder="KCC, KT 등">
+                            </div>
+                            <div class="flex items-center">
+                                <label class="text-sm text-slate-400 font-semibold w-14">연차</label>
+                                <select id="playerYear" class="flex-1 bg-slate-800/80 text-white px-3 py-1.5 rounded-lg border border-slate-600 focus:outline-none focus:border-orange-500 text-sm">
+                                    <option value="1">데뷔 1년차 신인 (루키)</option>
+                                    <option value="2">데뷔 2년차 신인 (소포모어)</option>
+                                    <option value="3">데뷔 3년차 신인</option>
+                                    <option value="0">일반 프로 선수 (4년차 이상/베테랑)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="text-sm text-slate-400 font-semibold block mb-2">포지션</label>
+                                <div class="flex gap-1">
+                                    <button onclick="selectPosition('PG')" id="pos-PG" class="pos-btn flex-1 py-1 rounded bg-slate-800 border border-slate-600 text-slate-400 text-sm transition-all hover:bg-slate-700">PG</button>
+                                    <button onclick="selectPosition('SG')" id="pos-SG" class="pos-btn flex-1 py-1 rounded bg-slate-800 border border-slate-600 text-slate-400 text-sm transition-all hover:bg-slate-700">SG</button>
+                                    <button onclick="selectPosition('SF')" id="pos-SF" class="pos-btn flex-1 py-1 rounded bg-slate-800 border border-slate-600 text-slate-400 text-sm transition-all hover:bg-slate-700">SF</button>
+                                    <button onclick="selectPosition('PF')" id="pos-PF" class="pos-btn flex-1 rounded bg-slate-800 border border-slate-600 text-slate-400 text-sm transition-all hover:bg-slate-700">PF</button>
+                                    <button onclick="selectPosition('C')" id="pos-C" class="pos-btn flex-1 py-1 rounded bg-slate-800 border border-slate-600 text-slate-400 text-sm transition-all hover:bg-slate-700">C</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- 차트 영역 -->
+                    <div class="flex flex-col items-center justify-center relative">
+                        <div class="absolute inset-0 bg-gradient-to-b from-transparent to-slate-900/50 rounded-xl pointer-events-none"></div>
+                        <canvas id="radarChart" class="max-w-[240px] max-h-[240px] z-10"></canvas>
+                        <div class="mt-2 text-center z-10">
+                            <span class="text-slate-400 text-xs font-bold">오버롤 평가</span>
+                            <div id="overallScore" class="text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-orange-400 to-amber-300">5.0</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 스탯 슬라이더 -->
+            <div class="glass rounded-xl p-5 shadow-lg">
+                <div class="flex justify-between items-center mb-4 border-b border-slate-700 pb-2">
+                    <h2 class="text-xl font-black text-white">ATTRIBUTES</h2>
+                </div>
+                
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4" id="slidersContainer">
+                    <!-- Javascript로 렌더링 됨 -->
+                </div>
+
+                <div class="mt-6 flex gap-3">
+                    <button onclick="generateAIReport()" class="flex-1 bg-slate-700 hover:bg-slate-600 text-orange-400 hover:text-orange-300 border border-orange-500/50 py-3 rounded-lg font-bold transition-all shadow-md flex justify-center items-center gap-2">
+                        <i data-lucide="sparkles" class="w-5 h-5"></i> AI 종합 평가 생성
+                    </button>
+                    <button onclick="addRookie()" class="flex-1 bg-gradient-to-r from-orange-600 to-amber-500 hover:from-orange-500 hover:to-amber-400 text-white py-3 rounded-lg font-black transition-all shadow-lg flex justify-center items-center gap-2">
+                        <i data-lucide="save" class="w-5 h-5"></i> 순위 보드에 저장
+                    </button>
+                </div>
+            </div>
+
+            <!-- AI 리포트 출력 영역 -->
+            <div id="aiReportContainer" class="hidden glass rounded-xl p-5 border border-orange-500/30 bg-orange-950/10">
+                <div class="flex items-center gap-2 border-b border-orange-500/30 pb-3 mb-4">
+                    <i data-lucide="file-text" class="text-orange-400 w-5 h-5"></i>
+                    <h3 class="text-lg font-bold text-orange-100">AI 종합 평가 리포트</h3>
+                </div>
+                
+                <!-- 로딩 애니메이션 -->
+                <div id="aiLoading" class="flex flex-col items-center justify-center py-10 space-y-3">
+                    <i data-lucide="loader-2" class="w-8 h-8 text-orange-500 animate-spin"></i>
+                    <p class="text-orange-300 text-sm font-semibold animate-pulse">AI가 선수의 종합 평가를 진행 중입니다...</p>
+                </div>
+                
+                <!-- 텍스트 출력 -->
+                <div id="aiOutput" class="text-slate-300 text-sm leading-relaxed hidden space-y-2"></div>
+            </div>
+
+            <!-- AI 비교 리포트 출력 영역 -->
+            <div id="compAiReportContainer" class="hidden glass rounded-xl p-5 border border-blue-500/30 bg-blue-950/10">
+                <div class="flex items-center gap-2 border-b border-blue-500/30 pb-3 mb-4">
+                    <i data-lucide="swords" class="text-blue-400 w-5 h-5"></i>
+                    <h3 class="text-lg font-bold text-blue-100">AI 매치업 상세 분석 리포트</h3>
+                </div>
+                
+                <div id="compAiLoading" class="flex flex-col items-center justify-center py-10 space-y-3">
+                    <i data-lucide="loader-2" class="w-8 h-8 text-blue-500 animate-spin"></i>
+                    <p class="text-blue-300 text-sm font-semibold animate-pulse">두 선수의 데이터를 정밀 비교하여 장단점을 분석 중입니다...</p>
+                </div>
+                
+                <div id="compAiOutput" class="text-slate-300 text-sm leading-relaxed hidden space-y-2"></div>
+                <div id="compAiError" class="text-red-400 text-sm hidden font-bold text-center py-4"></div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // 🚨 TOAST MESSAGE (alert 대체)
+        // ==========================================
+        function showToast(message, type = 'error') {
+            let toast = document.getElementById('custom-toast');
+            if (!toast) {
+                toast = document.createElement('div');
+                toast.id = 'custom-toast';
+                document.body.appendChild(toast);
+            }
+            
+            toast.innerText = message;
+            toast.className = `fixed top-10 left-1/2 transform -translate-x-1/2 px-6 py-3 rounded-lg font-bold text-white shadow-2xl z-[100] transition-all duration-300 pointer-events-none ${type === 'error' ? 'bg-red-500/90' : 'bg-green-500/90'}`;
+            
+            toast.style.opacity = '1';
+            toast.style.marginTop = '0px';
+            
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.marginTop = '-20px';
+            }, 3000);
+        }
+
+        // ==========================================
+        // SYSTEM SETUP & API (Gemini API)
+        // ==========================================
+        const apiKey = ""; 
+        const MODEL_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+        
+        async function fetchGeminiWithBackoff(prompt, retries = 3, useSearch = false, expectJson = false) {
+            const delays = [1000, 2000, 4000];
+            const payload = { contents: [{ parts: [{ text: prompt }] }] };
+
+            if (useSearch) {
+                payload.tools = [{ google_search: {} }];
+            }
+            if (expectJson) {
+                payload.generationConfig = { responseMimeType: "application/json" };
+            }
+
+            for (let i = 0; i <= retries; i++) {
+                try {
+                    const response = await fetch(MODEL_URL, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    if (!response.ok) throw new Error(`HTTP 오류! 상태 코드: ${response.status}`);
+                    const data = await response.json();
+                    return data.candidates?.[0]?.content?.parts?.[0]?.text || "";
+                } catch (error) {
+                    if (i === retries) throw error; 
+                    await new Promise(resolve => setTimeout(resolve, delays[i]));
+                }
+            }
+        }
+
+        // ==========================================
+        // STATE & DATA
+        // ==========================================
+        const stats = ['shoot', 'drive', 'pass', 'offtheball', 'defense', 'rebound', 'physical', 'hustle'];
+        const statLabels = ['슈팅', '돌파', '패스', '오프더볼', '수비', '리바운드', '피지컬', '허슬'];
+        const statColors = ['text-red-400', 'text-orange-400', 'text-amber-400', 'text-yellow-400', 'text-emerald-400', 'text-cyan-400', 'text-blue-400', 'text-violet-400'];
+        
+        let currentPosition = 'PG';
+        let rookieList = [];
+        let radarChart;
+        const statEls = {};
+        
+        let isNationalTeamMember = false;
+        let editId = null;
+
+        // ==========================================
+        // INITIALIZATION
+        // ==========================================
+        window.onload = () => {
+            lucide.createIcons();
+            buildSliders();
+            initChart();
+            selectPosition('PG');
+            
+            document.getElementById('playerSearch').addEventListener('keypress', function (e) {
+                if (e.key === 'Enter') handleSmartSearch();
+            });
+        };
+
+        // ==========================================
+        // UI & INTERACTION LOGIC
+        // ==========================================
+        function toggleNational() {
+            isNationalTeamMember = !isNationalTeamMember;
+            updateNationalBadge();
+        }
+
+        function updateNationalBadge() {
+            const btn = document.getElementById('nationalToggleBtn');
+            if(!btn) return;
+            
+            if (isNationalTeamMember) {
+                btn.innerHTML = '🇰🇷 국대';
+                btn.className = 'ml-2 px-2 py-1.5 bg-blue-600/40 text-blue-300 border border-blue-400 rounded-md text-xs font-black transition-colors whitespace-nowrap shadow-[0_0_8px_rgba(37,99,235,0.6)]';
+            } else {
+                btn.innerHTML = '🇰🇷 일반';
+                btn.className = 'ml-2 px-2 py-1.5 bg-slate-700 text-slate-400 border border-slate-600 rounded-md text-xs transition-colors whitespace-nowrap';
+            }
+        }
+
+        function selectPosition(pos) {
+            const validPos = ['PG', 'SG', 'SF', 'PF', 'C'];
+            if (!validPos.includes(pos)) pos = 'PG'; 
+
+            currentPosition = pos;
+            document.querySelectorAll('.pos-btn').forEach(btn => {
+                btn.classList.remove('bg-orange-500', 'text-white', 'border-orange-400', 'font-bold');
+                btn.classList.add('bg-slate-800', 'text-slate-400', 'border-slate-600');
+            });
+            const selected = document.getElementById(`pos-${pos}`);
+            if (selected) {
+                selected.classList.remove('bg-slate-800', 'text-slate-400', 'border-slate-600');
+                selected.classList.add('bg-orange-500', 'text-white', 'border-orange-400', 'font-bold');
+            }
+        }
+
+        function parseYearVal(val) {
+            if (val === undefined || val === null) return '0';
+            const strVal = String(val).trim();
+            const numMatch = strVal.match(/\d+/);
+            if (numMatch) {
+                const num = parseInt(numMatch[0], 10);
+                if (num >= 1 && num <= 3) return String(num);
+            }
+            return '0';
+        }
+
+        function sanitizeTeamName(name) {
+            if (!name) return "";
+            const n = name.toUpperCase();
+            if (n.includes("KCC")) return "KCC";
+            if (n.includes("KT") || n.includes("소닉붐")) return "KT";
+            if (n.includes("DB")) return "DB";
+            if (n.includes("SK")) return "SK";
+            if (n.includes("LG")) return "LG";
+            if (n.includes("모비스")) return "현대모비스";
+            if (n.includes("정관장") || n.includes("KGC")) return "정관장";
+            if (n.includes("소노") || n.includes("데이원") || n.includes("오리온")) return "소노";
+            if (n.includes("가스공사") || n.includes("전자랜드") || n.includes("페가수스")) return "가스공사";
+            if (n.includes("삼성") || n.includes("썬더스")) return "삼성";
+            if (n.includes("상무")) return "상무";
+            return "무소속"; 
+        }
+
+        function buildSliders() {
+            const container = document.getElementById('slidersContainer');
+            stats.forEach((s, idx) => {
+                const div = document.createElement('div');
+                div.className = 'flex flex-col gap-1';
+                div.innerHTML = `
+                    <div class="flex justify-between items-center">
+                        <span class="text-sm font-bold ${statColors[idx]}">${statLabels[idx]}</span>
+                        <span id="${s}Val" class="text-sm font-black text-white bg-slate-800 px-2 py-0.5 rounded border border-slate-600 w-8 text-center">5</span>
+                    </div>
+                    <input type="range" id="${s}" min="1" max="10" value="5" class="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer" oninput="updateStats()">
+                `;
+                container.appendChild(div);
+                statEls[s] = document.getElementById(s);
+            });
+        }
+
+        function updateStats() {
+            const values = stats.map(s => parseInt(statEls[s].value, 10));
+            stats.forEach((s, i) => { document.getElementById(s+'Val').innerText = values[i]; });
+            
+            const avg = values.reduce((a, b) => a + b, 0) / values.length;
+            document.getElementById('overallScore').innerText = avg.toFixed(1);
+            
+            radarChart.data.datasets[0].data = values;
+            radarChart.update();
+        }
+
+        function initChart() {
+            const ctx = document.getElementById('radarChart').getContext('2d');
+            radarChart = new Chart(ctx, {
+                type: 'radar',
+                data: {
+                    labels: statLabels,
+                    datasets: [{
+                        label: '능력치',
+                        data: [5,5,5,5,5,5,5,5],
+                        backgroundColor: 'rgba(249, 115, 22, 0.2)',
+                        borderColor: '#f97316',
+                        pointBackgroundColor: '#f97316',
+                        borderWidth: 2,
+                        pointRadius: 3,
+                    }]
+                },
+                options: {
+                    scales: {
+                        r: {
+                            min: 0, max: 10,
+                            ticks: { display: false },
+                            grid: { color: 'rgba(255,255,255,0.1)' },
+                            angleLines: { color: 'rgba(255,255,255,0.1)' },
+                            pointLabels: { color: '#cbd5e1', font: { size: 11, family: 'Inter', weight: 'bold' } }
+                        }
+                    },
+                    plugins: { legend: { display: false } }
+                }
+            });
+        }
+
+        // ==========================================
+        // SMART SEARCH LOGIC
+        // ==========================================
+        async function handleSmartSearch() {
+            const text = document.getElementById('playerSearch').value.trim();
+            if (!text) {
+                showToast("검색할 선수 이름을 입력해주세요.");
+                return;
+            }
+            await loadNewPlayer(text);
+        }
+
+        async function loadNewPlayer(text) {
+            const searchInput = document.getElementById('playerSearch');
+            const originalPlaceholder = searchInput.placeholder;
+            searchInput.disabled = true;
+            searchInput.placeholder = `인터넷에서 최신 정보 검색 중...`;
+
+            let cleanName = text.replace(/[123일이삼]\s*년\s*차|루키|신인|일반|프로|베테랑|가드|포워드|센터|kcc|lg|sk|db|kt|소노|정관장|삼성|가스공사|현대모비스|소속/gi, '').trim();
+            document.getElementById('playerName').value = cleanName || text;
+            
+            editId = null; 
+            isNationalTeamMember = false;
+            updateNationalBadge();
+            document.getElementById('aiReportContainer').classList.add('hidden');
+            document.getElementById('compAiReportContainer').classList.add('hidden');
+
+            const prompt = `
+                당신은 프로농구 수석 스카우터입니다. 구글 검색을 활용해 최신 기준 '${text}' 선수의 정보를 검색하고 오직 JSON 포맷으로만 응답하세요.
+                응답 포맷 (아래 키값들을 정확히 지키세요):
+                {
+                  "position": "PG, SG, SF, PF, C 중 하나",
+                  "yearVal": "숫자만 입력 (데뷔 1년차=1, 2년차=2, 3년차=3. 4년차 이상이거나 베테랑 프로라면 무조건 0)",
+                  "team": "현재 소속팀 (KCC, KT, DB, SK, LG, 현대모비스, 정관장, 소노, 가스공사, 삼성 중 하나로 짧게 기재). KBL 현역 선수라면 반드시 소속팀을 찾아내야 합니다.",
+                  "stats": [슈팅, 돌파, 패스, 오프더볼, 수비, 리바운드, 피지컬, 허슬] 순서로 선수의 실제 능력치(1~10 정수) 8개 배열,
+                  "isNational": 대한민국 성인 농구 국가대표(FIBA 대회 등) 출전/선발 이력이 있다면 true, 없다면 false (boolean)
+                }
+            `;
+
+            try {
+                const responseText = await fetchGeminiWithBackoff(prompt, 3, true, true);
+                const jsonStr = responseText.replace(/```json/gi, '').replace(/```/g, '').trim();
+                const data = JSON.parse(jsonStr);
+                
+                if (data.position) selectPosition(data.position);
+                document.getElementById('playerYear').value = parseYearVal(data.yearVal);
+                if (data.team) document.getElementById('playerTeam').value = sanitizeTeamName(data.team);
+                
+                if (data.isNational !== undefined) {
+                    isNationalTeamMember = !!data.isNational;
+                    updateNationalBadge();
+                }
+
+                if (data.stats && Array.isArray(data.stats) && data.stats.length === 8) {
+                    data.stats.forEach((val, idx) => {
+                        statEls[stats[idx]].value = Math.max(1, Math.min(10, parseInt(val, 10)));
+                    });
+                    updateStats();
+                }
+                showToast("스마트 스카우팅 완료!", "success");
+            } catch (error) {
+                console.error("스마트 검색 에러:", error);
+                showToast("선수 정보를 가져오는 중 에러가 발생했습니다.");
+            } finally {
+                searchInput.disabled = false;
+                searchInput.value = '';
+                searchInput.placeholder = originalPlaceholder;
+            }
+        }
+
+        async function fetchTeamAndYearAI() {
+            const name = document.getElementById('playerName').value.trim();
+            if (!name) {
+                showToast("선수 이름을 먼저 입력해주세요.");
+                return;
+            }
+            
+            const btn = document.getElementById('autoFillBtn');
+            const originalHtml = btn.innerHTML;
+            btn.innerHTML = `<i data-lucide="loader-2" class="w-3 h-3 animate-spin"></i> 탐색 중...`;
+            btn.disabled = true;
+            lucide.createIcons();
+
+            const prompt = `
+                당신은 KBL 수석 스카우터입니다. 구글 검색을 활용해 최신 기준 선수 '${name}'의 정보를 검색하고 오직 JSON으로만 반환하세요.
+                응답 포맷:
+                {
+                  "team": "현재 소속팀 (KCC, KT, DB, SK, LG, 현대모비스, 정관장, 소노, 가스공사, 삼성 중 하나로 짧게 기재).",
+                  "yearVal": "숫자만 입력 (데뷔 1년차=1, 2년차=2, 3년차=3. 4년차 이상이거나 베테랑 프로라면 무조건 0)",
+                  "position": "PG, SG, SF, PF, C 중 하나",
+                  "isNational": 성인 국가대표 선발 이력이 있다면 true, 없으면 false
+                }
+            `;
+
+            try {
+                const responseText = await fetchGeminiWithBackoff(prompt, 3, true, true);
+                const jsonStr = responseText.replace(/```json/gi, '').replace(/```/g, '').trim();
+                const data = JSON.parse(jsonStr);
+                
+                if (data.team) document.getElementById('playerTeam').value = sanitizeTeamName(data.team);
+                document.getElementById('playerYear').value = parseYearVal(data.yearVal);
+                if (data.position) selectPosition(data.position);
+                
+                if (data.isNational !== undefined) {
+                    isNationalTeamMember = !!data.isNational;
+                    updateNationalBadge();
+                }
+                showToast("AI 정보 채우기 성공!", "success");
+            } catch (error) {
+                console.error("AI 정보 채우기 에러:", error);
+                showToast("정보를 가져오는 데 실패했습니다.");
+            } finally {
+                btn.innerHTML = originalHtml;
+                btn.disabled = false;
+                lucide.createIcons();
+            }
+        }
+
+        // ==========================================
+        // MANAGE RANK BOARD LIST
+        // ==========================================
+        function addRookie() {
+            const name = document.getElementById('playerName').value.trim();
+            const team = document.getElementById('playerTeam').value.trim();
+            const yearVal = document.getElementById('playerYear').value;
+            
+            if (!name) { showToast('선수 이름을 입력하세요.'); return; }
+            if (!team) { showToast('소속팀을 입력하세요.'); return; }
+
+            const values = stats.map(s => parseInt(statEls[s].value, 10));
+            const score = values.reduce((a, b) => a + b, 0) / values.length;
+
+            const rookie = {
+                id: editId !== null ? editId : Date.now().toString(),
+                name: name,
+                team: team,
+                yearVal: yearVal,
+                position: currentPosition,
+                stats: [...values],
+                score: score,
+                isNational: isNationalTeamMember 
+            };
+
+            if (editId !== null) {
+                const idx = rookieList.findIndex(r => r.id === editId);
+                if (idx > -1) rookieList[idx] = rookie;
+                editId = null;
+                showToast("선수 정보가 수정되었습니다.", "success");
+            } else {
+                rookieList.push(rookie);
+                showToast("선수가 랭킹 보드에 저장되었습니다.", "success");
+            }
+            
+            renderList();
+            updateSelects();
+        }
+
+        function loadRookie(id) {
+            const r = rookieList.find(x => x.id === id);
+            if(!r) return;
+            
+            editId = id; 
+            document.getElementById('playerName').value = r.name;
+            document.getElementById('playerTeam').value = r.team;
+            document.getElementById('playerYear').value = r.yearVal;
+            selectPosition(r.position);
+            
+            isNationalTeamMember = !!r.isNational;
+            updateNationalBadge();
+            
+            r.stats.forEach((val, i) => {
+                statEls[stats[i]].value = val;
+                document.getElementById(stats[i]+'Val').innerText = val;
+            });
+            updateStats();
+            document.getElementById('aiReportContainer').classList.add('hidden');
+            document.getElementById('compAiReportContainer').classList.add('hidden');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function deleteRookie(id) {
+            rookieList = rookieList.filter(x => x.id !== id);
+            renderList();
+            updateSelects();
+            if(editId === id) editId = null; 
+        }
+
+        function renderList() {
+            const container = document.getElementById('rookieList');
+            document.getElementById('listCount').innerText = `총 ${rookieList.length}명`;
+            
+            if (rookieList.length === 0) {
+                container.innerHTML = `<div class="text-center text-slate-500 text-sm mt-10">저장된 선수가 없습니다.<br>오버롤 순으로 순위가 매겨집니다.</div>`;
+                return;
+            }
+
+            container.innerHTML = '';
+            // 오버롤(점수) 기준 내림차순 정렬하여 랭킹 화
+            const sorted = [...rookieList].sort((a,b) => b.score - a.score);
+            
+            sorted.forEach((r, index) => {
+                // 1,2,3위에 따라 메달 이모지 및 색상 부여
+                let rankVisual = `${index + 1}`;
+                let rankColorClass = "text-slate-500";
+                
+                if (index === 0) { rankVisual = '🥇'; rankColorClass = "text-yellow-400 text-lg"; }
+                else if (index === 1) { rankVisual = '🥈'; rankColorClass = "text-slate-300 text-lg"; }
+                else if (index === 2) { rankVisual = '🥉'; rankColorClass = "text-orange-700 text-lg"; }
+                
+                const nationalTag = r.isNational ? `<span class="ml-1.5 px-1.5 py-0.5 bg-blue-600/30 text-blue-400 border border-blue-500 rounded text-[10px] font-bold">국대</span>` : '';
+                
+                const div = document.createElement('div');
+                div.className = 'bg-slate-800/80 p-3 rounded-lg border border-slate-700 hover:border-orange-500/50 transition-colors cursor-pointer group flex items-center justify-between';
+                div.onclick = (e) => { if(!e.target.closest('button')) loadRookie(r.id); };
+                
+                div.innerHTML = `
+                    <div class="flex items-center gap-3">
+                        <div class="w-6 text-center font-black ${rankColorClass}">${rankVisual}</div>
+                        <div>
+                            <div class="flex items-center">
+                                <h4 class="font-bold text-white text-sm">${r.name}</h4>
+                                ${nationalTag}
+                            </div>
+                            <div class="text-xs text-slate-400 mt-0.5">
+                                <span class="text-orange-400 font-semibold">${r.position}</span> · ${r.team} · 오버롤 <span class="font-bold text-white">${r.score.toFixed(1)}</span>
+                            </div>
+                        </div>
+                    </div>
+                    <button onclick="deleteRookie('${r.id}')" class="text-slate-500 hover:text-red-400 p-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                    </button>
+                `;
+                container.appendChild(div);
+            });
+            lucide.createIcons();
+        }
+
+        function updateSelects() {
+            const a = document.getElementById('comparePlayerA');
+            const b = document.getElementById('comparePlayerB');
+            a.innerHTML = '<option value="">선수 A 선택</option>'; 
+            b.innerHTML = '<option value="">선수 B 선택</option>';
+            
+            // 이름순으로 정렬하여 드롭다운에 표시
+            const sortedForSelect = [...rookieList].sort((x, y) => x.name.localeCompare(y.name));
+            
+            sortedForSelect.forEach(r => {
+                const optA = new Option(`${r.name} (${r.team})`, r.id);
+                const optB = new Option(`${r.name} (${r.team})`, r.id);
+                a.add(optA); b.add(optB);
+            });
+            
+            if (rookieList.length > 1) {
+                b.selectedIndex = 2; // 기본적으로 서로 다른 선수가 선택되도록
+                a.selectedIndex = 1;
+            }
+        }
+
+        // ==========================================
+        // AI REPORT GENERATION
+        // ==========================================
+        async function generateAIReport() {
+            const container = document.getElementById('aiReportContainer');
+            const loading = document.getElementById('aiLoading');
+            const output = document.getElementById('aiOutput');
+            
+            // 기존 비교 리포트 숨기기
+            document.getElementById('compAiReportContainer').classList.add('hidden');
+
+            container.classList.remove('hidden');
+            loading.classList.remove('hidden');
+            output.classList.add('hidden');
+            output.innerHTML = '';
+
+            const name = document.getElementById('playerName').value.trim() || '이름 없음';
+            const team = document.getElementById('playerTeam').value.trim() || '무소속';
+            const yearSel = document.getElementById('playerYear');
+            const yearText = yearSel.options[yearSel.selectedIndex].text;
+            const values = stats.map(s => parseInt(statEls[s].value, 10));
+            const nationalStatusText = isNationalTeamMember ? "(대한민국 국가대표 출신)" : "(일반)";
+            const avg = values.reduce((a, b) => a + b, 0) / values.length;
+
+            const prompt = `
+                당신은 KBL 프로 농구 수석 스카우터입니다. 다음 선수의 데이터를 바탕으로 핵심만 짚어주는 'AI 종합 평가'를 작성해주세요.
+                선수 이름: ${name}
+                소속팀: ${team}
+                포지션: ${currentPosition}
+                연차 및 이력: ${yearText} ${nationalStatusText}
+                현재 능력치: 슈팅 ${values[0]}, 돌파 ${values[1]}, 패스 ${values[2]}, 오프더볼 ${values[3]}, 수비 ${values[4]}, 리바운드 ${values[5]}, 피지컬 ${values[6]}, 허슬 ${values[7]} (오버롤: ${avg.toFixed(1)})
+                
+                이 선수의 입력된 '능력치 수치'에 초점을 맞춰서 다음 항목들을 정확한 마크다운 헤더(## 제목)를 사용하여 분석해주세요:
+                
+                ## 1. 예상 등급 및 선수 가치
+                (현재 능력치를 고려했을 때 S급, A급, B급 등의 등급 산정과 그 이유)
+                
+                ## 2. 핵심 장점 (Strengths)
+                - (장점 1)
+                - (장점 2)
+                
+                ## 3. 보완점 (Weaknesses)
+                - (단점 1)
+                - (단점 2)
+                
+                ## 4. 전술적 활용 방안
+                (이 선수를 실전에서 어떻게 기용하고 활용해야 할지 요약)
+            `;
+
+            try {
+                const reportContent = await fetchGeminiWithBackoff(prompt, 3, false);
+                loading.classList.add('hidden');
+                output.classList.remove('hidden');
+                
+                const formattedHtml = reportContent
+                    .replace(/^### (.*$)/gim, '<h4 class="text-orange-400 font-bold mt-4 mb-2 text-sm">$1</h4>')
+                    .replace(/^## (.*$)/gim, '<h3 class="text-orange-500 font-black mt-5 mb-2 text-base border-b border-slate-700 pb-1">$1</h3>')
+                    .replace(/^- (.*$)/gim, '<li class="ml-4 list-disc mb-1 text-slate-200">$1</li>')
+                    .replace(/^\* (.*$)/gim, '<li class="ml-4 list-disc mb-1 text-slate-200">$1</li>')
+                    .replace(/\*\*(.*?)\*\*/gim, '<b class="text-amber-300">$1</b>')
+                    .replace(/\n/gim, '<br>');
+
+                output.innerHTML = formattedHtml;
+            } catch (error) {
+                loading.classList.add('hidden');
+                output.classList.remove('hidden');
+                output.innerHTML = `<span class="text-red-400 font-bold">평가 생성 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.</span>`;
+            }
+        }
+
+        // 새롭게 추가/개선된 매치업(장단점 비교) 리포트 기능
+        async function generateCompareAIReport() {
+            const idA = document.getElementById('comparePlayerA').value;
+            const idB = document.getElementById('comparePlayerB').value;
+
+            const container = document.getElementById('compAiReportContainer');
+            const loading = document.getElementById('compAiLoading');
+            const output = document.getElementById('compAiOutput');
+            const errorEl = document.getElementById('compAiError');
+            
+            // 기존 1인 평가 리포트 숨기기
+            document.getElementById('aiReportContainer').classList.add('hidden');
+
+            if (!idA || !idB) {
+                showToast("비교할 두 선수를 모두 선택해주세요.");
+                return;
+            }
+            if (idA === idB) {
+                showToast("서로 다른 선수를 선택해야 비교가 가능합니다.");
+                return;
+            }
+
+            const playerA = rookieList.find(r => r.id === idA);
+            const playerB = rookieList.find(r => r.id === idB);
+
+            container.classList.remove('hidden');
+            loading.classList.remove('hidden'); 
+            output.classList.add('hidden'); 
+            errorEl.classList.add('hidden');
+            output.innerHTML = '';
+
+            const pA_nat = playerA.isNational ? "(국가대표)" : "";
+            const pB_nat = playerB.isNational ? "(국가대표)" : "";
+
+            const prompt = `
+                당신은 프로농구 전력분석관입니다. 다음 두 선수의 능력치를 바탕으로 서로의 장단점을 명확히 비교 분석하는 매치업 리포트를 작성해주세요.
+                
+                [Player A] 이름: ${playerA.name} ${pA_nat}, 팀: ${playerA.team}, 포지션: ${playerA.position}, 오버롤: ${playerA.score.toFixed(1)}
+                스탯 배열(슈팅,돌파,패스,오프더볼,수비,리바운드,피지컬,허슬): ${JSON.stringify(playerA.stats)}
+                
+                [Player B] 이름: ${playerB.name} ${pB_nat}, 팀: ${playerB.team}, 포지션: ${playerB.position}, 오버롤: ${playerB.score.toFixed(1)}
+                스탯 배열(슈팅,돌파,패스,오프더볼,수비,리바운드,피지컬,허슬): ${JSON.stringify(playerB.stats)}
+                
+                다음 4가지 항목으로 나누어 마크다운(##)을 사용해 작성해주세요. 데이터 기반으로 객관적인 장단점 비교에 집중하세요.
+                
+                ## 1. 🆚 매치업 개요 (종합 상성)
+                (누가 전반적으로 우위에 있는지, 혹은 팽팽한지 요약)
+                
+                ## 2. ⚔️ [${playerA.name}] 선수의 상대적 강점 및 공략 포인트
+                - (B선수와 비교했을 때 A선수가 가지는 명확한 장점 및 약점 공략법)
+                
+                ## 3. 🛡️ [${playerB.name}] 선수의 상대적 강점 및 공략 포인트
+                - (A선수와 비교했을 때 B선수가 가지는 명확한 장점 및 약점 공략법)
+                
+                ## 4. 💡 최종 결론 (The Verdict)
+                (이 매치업의 승자 혹은 경합 양상에 대한 한 줄 평)
+            `;
+
+            try {
+                const aiResponse = await fetchGeminiWithBackoff(prompt, 3, false);
+                loading.classList.add('hidden'); 
+                output.classList.remove('hidden');
+                
+                output.innerHTML = aiResponse
+                    .replace(/^### (.*$)/gim, '<h4 class="text-blue-400 font-bold mt-4 mb-1.5 text-sm">$1</h4>')
+                    .replace(/^## (.*$)/gim, '<h3 class="text-blue-500 font-black mt-5 mb-2 text-base border-b border-slate-700 pb-1">$1</h3>')
+                    .replace(/^- (.*$)/gim, '<li class="ml-4 list-disc text-slate-300 mb-1">$1</li>')
+                    .replace(/^\* (.*$)/gim, '<li class="ml-4 list-disc text-slate-300 mb-1">$1</li>')
+                    .replace(/\*\*(.*?)\*\*/gim, '<b class="text-blue-300">$1</b>')
+                    .replace(/\n/gim, '<br>');
+            } catch (error) {
+                loading.classList.add('hidden');
+                errorEl.classList.remove('hidden');
+                errorEl.innerText = "비교 리포트 생성에 실패했습니다.";
+            }
+        }
+    </script>
+</body>
+</html>
